@@ -318,6 +318,12 @@ function todayUnlocked(){
   if(m<11) return 0;            // 2026년 12월 전: 모두 잠김
   return Math.min(day,25);      // 12월: 오늘까지 (26일 이후는 모두 열림)
 }
+// 오늘이 12월 1~25일 중 하루면 그 날짜, 아니면 null (26일 이후엔 '오늘 칸'이 없음)
+function currentDay(){
+  if(DEV && simDay!==null) return (simDay>=1 && simDay<=25)? simDay : null;
+  const k=kstToday();
+  return (k.y===2026 && k.m===11 && k.d<=25)? k.d : null;
+}
 let opened=new Set();
 try{ opened=new Set(JSON.parse(localStorage.getItem('mingral-advent')||'[]')); }catch(e){}
 function save(){ try{ localStorage.setItem('mingral-advent',JSON.stringify([...opened])); }catch(e){} }
@@ -332,8 +338,9 @@ function render(){
     const el=document.createElement('div');
     el.className='door c'+(n%COLORS)+(n===25?' big':'');
     if(n>unlocked) el.classList.add('locked');
-    if(n===unlocked && !opened.has(n) && !forceAll) el.classList.add('today');
-    if(opened.has(n) && n<=unlocked) el.classList.add('open');
+    const isToday = n===currentDay() && !forceAll;
+    if(isToday) el.classList.add('today');                          // 오늘 칸: 항상 닫힌 상자로 시작
+    else if(opened.has(n) && n<=unlocked) el.classList.add('open'); // 지난 날짜: 확인한 칸만 열어 둠
     el.innerHTML='<div class="inside"><img src="'+DAYS[n].img+'" alt=""></div><div class="face"><span class="bow">🎀</span><span class="num">'+n+'</span></div>';
     el.onclick=()=>tap(n,el);
     grid.appendChild(el);
@@ -346,9 +353,11 @@ function tap(n,el){
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
     toast(n+'일에 열 수 있어!'); return;
   }
-  const first=!opened.has(n);
-  opened.add(n); save(); el.classList.add('open'); el.classList.remove('today');
-  setTimeout(()=>showCard(n), first?550:0);
+  const isToday = el.classList.contains('today');
+  const animate = isToday || !el.classList.contains('open');
+  opened.add(n); save(); el.classList.add('open');
+  if(isToday){ el.classList.remove('today'); todayEl=el; }       // 오늘 칸은 누를 때마다 열렸다가 닫힘
+  setTimeout(()=>showCard(n), animate?550:0);
 }
 function showCard(n){
   document.getElementById('mday').textContent='12월 '+n+'일';
@@ -360,7 +369,11 @@ function showCard(n){
   document.getElementById('modal').classList.add('on');
 }
 let curDay=0;
-function closeCard(){document.getElementById('modal').classList.remove('on');document.getElementById('card').classList.remove('gift');confetti.stop();}
+let todayEl=null;
+function closeCard(){
+  document.getElementById('modal').classList.remove('on');document.getElementById('card').classList.remove('gift');confetti.stop();
+  if(todayEl){ const el=todayEl; todayEl=null; setTimeout(()=>{ el.classList.remove('open'); el.classList.add('today'); },150); } // 오늘 상자 다시 닫기
+}
 document.getElementById('giftbtn').onclick=()=>{
   const g=DAYS[curDay].gift, body=document.getElementById('gbody');
   document.getElementById('gday').textContent='12월 '+curDay+'일의 선물';
